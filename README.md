@@ -16,11 +16,13 @@ Build a Windows installer and a portable .exe (run this on Windows): `npm run di
 - **Source and destination.** Pick a folder or a detected USB drive (it opens `DCIM` if there is one). Copies go to the destination; originals are never changed unless you pick *Move*.
 - **Year.** Reads the date from EXIF, falling back to the file's modified date.
 - **Scene.** CLIP (`Xenova/clip-vit-base-patch32`, 8-bit) compares each photo with 12 scene descriptions in `renderer/analyze.js`. The model (about 90 MB) downloads on first use and is cached, after that it works offline.
-- **Person.** Fast and remembered. Several face workers run in parallel (WebAssembly, no GPU needed). Each photo first gets a cheap face check. Only photos with a clear face get the slower identity step, and only on a tight crop of that face. Results are cached on disk, so sorting the same photos again skips the analysis. On a test set, 60 large photos took about 5 s the first time and under 1 s the second.
-  - **People are remembered.** Each person is stored as a few sample faces in the app's data folder (`people.json`, plus `faces-v2.jsonl` as the cache). Name someone once and every later sort recognises them, using that name as the folder. Renaming a person folder in the review step renames them for good.
-  - **People screen** (header button): rename, merge people who were split into two, forget someone, or teach a face by choosing 3 to 10 photos of one person.
-  - Unknown faces that appear in 3 or more photos become new people ("Person 3"…); fewer go to *Other faces*. A photo with several people goes to the folder of the biggest face. Tune `SIM`, `MIN_PHOTOS` in `renderer/analyze.js` and `MIN_FACE` in `renderer/face-worker.js`.
-  - Faces smaller than about 6% of the photo's width (strangers in the background) are ignored.
+- **Person.** Uses InsightFace models run on your CPU through ONNX Runtime: SCRFD finds faces, ArcFace turns each into a 512-number identity. This replaced the earlier, weaker model, which confused people.
+  - **One-time download, about 165 MB.** The first time you use Person mode the app fetches the two model files from the InsightFace `buffalo_m` release on GitHub, checks their SHA-256 and stores them in the app data folder. After that it is offline. **These models are licensed for non-commercial research use only** (see the InsightFace licence). Fine for a personal photo library, not for a product.
+  - **Strict by default.** A face is matched to a known person only if it is similar enough *and* clearly closer to that person than to anyone else. Anything in between goes to a *Not sure who* folder instead of being guessed. Faces that are tiny, blurry or turned away are never matched. The People screen has a Strict / Balanced / Loose control if you want it to guess more.
+  - **People are remembered.** Each person is stored as up to 12 varied sample faces (`people-v2.json` in the app data folder; `faces-v3.jsonl` is the per-photo cache). Teach a person with 3 to 10 clear photos of them: photos where the face disagrees with the rest are dropped. Adding more photos of an existing person strengthens that person. **People taught in the earlier version are not carried over; teach them again.**
+  - **Speed.** 2 to 4 face workers run in separate processes. Results are cached, so sorting the same photos again skips the analysis.
+  - Unknown faces that appear in 3 or more photos become new people ("Person 3"...); fewer go to *Other faces*. A photo with several people goes to the folder of the biggest face. Thresholds are in `renderer/analyze.js` (`STRICT`, `faceOk`).
+- **Photo quality (optional, off by default).** In the review step you can set aside *Low quality* photos (blurry or very dark) and *Similar shots* (near-duplicates taken within minutes of each other; the sharpest one of each group stays in place). These go into `_Review/` folders and nothing is deleted. The blur and darkness cut-offs are fixed numbers (`BLUR_BELOW`, `DARK_BELOW` in `renderer/app.js`) that have not been tuned on a large real library; check the folder before deleting anything.
 - **Review.** Rename, add and remove folders, move photos between folders, add Year/Month subfolders, choose Copy or Move, set exact duplicates aside, rename files by date.
 - **Sort.** Files are copied (or moved) while the animation plays. A log is written to the destination, and **Undo** uses it to remove the copies or put moved photos back.
 
@@ -30,7 +32,7 @@ Build a Windows installer and a portable .exe (run this on Windows): `npm run di
 - Duplicates are exact byte-for-byte copies only, not look-alikes.
 - Videos are left alone.
 - Previews are decoded at reduced size straight from the original, which is why scanning thousands of photos is quick.
-- Face grouping and scene labels are best-effort. Check the review step before sorting.
+- Face matching, quality flags and scene labels are best-effort. Check the review step before sorting.
 
 ## Tests
 

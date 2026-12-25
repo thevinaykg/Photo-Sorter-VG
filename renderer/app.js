@@ -81,21 +81,25 @@ async function pool(list,n,fn){let i=0;await Promise.all(Array.from({length:n},a
 function setBar(bar,p){bar.style.width=Math.max(0,Math.min(100,p*100))+"%"}
 
 /* ---------- state ---------- */
-const S={step:1,srcPath:null,destPath:"",items:[],analyzed:{scene:false,people:false},lastLog:null,lastResult:null,scanInfo:null,totalBytes:0,free:null,mode:"scene",folders:[],over:new Map(),sub:"none",copy:true,dupes:true,rename:false,sel:new Set(),open:new Set(),
+const S={step:1,srcPath:null,destPath:"",items:[],analyzed:{scene:false,people:false},lastLog:null,lastResult:null,scanInfo:null,totalBytes:0,free:null,mode:"scene",lowq:false,similar:false,folders:[],over:new Map(),sub:"none",copy:true,dupes:true,rename:false,sel:new Set(),open:new Set(),
   folderSeq:0,tiles:[],sorted:false,running:false};
-const UNS={id:"unsorted",name:"Unsorted",color:"#9aa0aa",sys:true}, DUP={id:"dupes",name:"_Review/Duplicates",color:"#d4d7de",sys:true};
+const UNS={id:"unsorted",name:"Unsorted",color:"#9aa0aa",sys:true}, DUP={id:"dupes",name:"_Review/Duplicates",color:"#d4d7de",sys:true}, LOWQ={id:"lowq",name:"_Review/Low quality",color:"#c9b8a6",sys:true}, SIM={id:"similar",name:"_Review/Similar shots",color:"#b6c4d8",sys:true};
+const SYS={dupes:DUP,lowq:LOWQ,similar:SIM},reviewOn=id=>id==="dupes"?S.dupes:id==="lowq"?S.lowq:S.similar;
+const rank=k=>({"Other faces":1,"Not sure who":2,"No faces":3})[k]||0;
 function buildFolders(){
   const m=new Map();S.items.forEach(it=>{const k=groupKey(it,S.mode);m.set(k,(m.get(k)||0)+1)});
   let keys=[...m.keys()];
-  if(S.mode==="year")keys.sort();else keys.sort((a,b)=>(a==="No faces")-(b==="No faces")||m.get(b)-m.get(a));
+  if(S.mode==="year")keys.sort();else keys.sort((a,b)=>rank(a)-rank(b)||m.get(b)-m.get(a));
   S.folders=keys.map((k,i)=>({id:"f"+(S.folderSeq++),key:k,name:k,color:PALETTE[i%PALETTE.length],custom:false}));
   if(S.mode==="people"){const m=new Map();S.items.forEach(it=>{if(it.personId)m.set(it.person,it.personId)});S.folders.forEach(f=>{f.personId=m.get(f.key)||null})}
   S.over.clear();S.sel.clear();S.open.clear();
 }
 const allFolders=()=>S.folders;
-const findFolder=id=>S.folders.find(f=>f.id===id)||(id==="unsorted"?UNS:id==="dupes"?DUP:null);
+const findFolder=id=>S.folders.find(f=>f.id===id)||(id==="unsorted"?UNS:SYS[id]||null);
 function folderOf(it){
   if(S.dupes&&it.dupe)return"dupes";
+  if(S.lowq&&it.lowq)return"lowq";
+  if(S.similar&&it.similarOf)return"similar";
   const o=S.over.get(it.id);if(o&&(o==="unsorted"||S.folders.some(f=>f.id===o)))return o;
   const f=S.folders.find(f=>!f.custom&&f.key===groupKey(it,S.mode));return f?f.id:"unsorted";
 }
@@ -270,6 +274,35 @@ function setDest(p){S.destPath=p;if(S.step===3)refreshFree();$("#destPath").text
 function setScanUI(on){$("#scan").classList.toggle("on",on);$("#a1").style.display=on?"none":"";$("#scanMsg").textContent=""}
 function scanText(label,num,p){$("#scanLabel").textContent=label;$("#scanNum").textContent=num;if(p!=null)setBar($("#scanBar"),p)}
 
+/** Sharpness, brightness and a 64-bit "look" hash, all from the small copy we already decoded */
+function measure(it,bmp){
+  const k=256/Math.max(bmp.width,bmp.height,1),w=Math.max(8,Math.round(bmp.width*Math.min(1,k))),h=Math.max(8,Math.round(bmp.height*Math.min(1,k)));
+  const c=new OffscreenCanvas(w,h),g=c.getContext("2d",{willReadFrequently:true});g.drawImage(bmp,0,0,w,h);
+  const d=g.getImageData(0,0,w,h).data,y=new Float32Array(w*h);let sum=0;
+  for(let i=0;i<w*h;i++){y[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];sum+=y[i]}
+  let s1=0,s2=0,n=0;
+  for(let r=1;r<h-1;r++)for(let q=1;q<w-1;q++){const l=y[(r-1)*w+q]+y[(r+1)*w+q]+y[r*w+q-1]+y[r*w+q+1]-4*y[r*w+q];s1+=l;s2+=l*l;n++}
+  const m=s1/n;it.sharp=Math.round(s2/n-m*m);it.luma=Math.round(sum/(w*h));
+  const c2=new OffscreenCanvas(9,8),g2=c2.getContext("2d",{willReadFrequently:true});g2.drawImage(bmp,0,0,9,8);
+  const e=g2.getImageData(0,0,9,8).data,gr=i=>.299*e[i*4]+.587*e[i*4+1]+.114*e[i*4+2];let hi=0,lo=0;
+  for(let r=0;r<8;r++)for(let q=0;q<8;q++){const bit=gr(r*9+q)>gr(r*9+q+1)?1:0,idx=r*8+q;if(idx<32)hi=(hi<<1|bit)>>>0;else lo=(lo<<1|bit)>>>0}
+  it.hash=[hi,lo];
+}
+const pop=x=>{x=x-((x>>>1)&0x55555555);x=(x&0x33333333)+((x>>>2)&0x33333333);return(((x+(x>>>4))&0x0F0F0F0F)*0x01010101)>>>24};
+const hamming=(a,b)=>pop((a[0]^b[0])>>>0)+pop((a[1]^b[1])>>>0);
+const BLUR_BELOW=40,DARK_BELOW=26,SIM_BITS=6,SIM_WINDOW=10*60*1000;
+/** Marks soft or very dark photos, and groups near-identical shots (bursts, retakes), keeping the best of each group */
+function judgeQuality(items){
+  items.forEach(it=>{it.lowq=!it.placeholder&&it.sharp!=null&&(it.sharp<BLUR_BELOW||it.luma<DARK_BELOW);it.similarOf=null});
+  const cand=items.filter(i=>i.hash&&!i.dupe).sort((a,b)=>a.date-b.date),par=new Map(cand.map((i,k)=>[k,k]));
+  const find=x=>{while(par.get(x)!==x){par.set(x,par.get(par.get(x)));x=par.get(x)}return x};
+  for(let i=0;i<cand.length;i++)for(let j=i-1;j>=Math.max(0,i-8)&&cand[i].date-cand[j].date<=SIM_WINDOW;j--)
+    if(hamming(cand[i].hash,cand[j].hash)<=SIM_BITS)par.set(find(i),find(j));
+  const groups=new Map();cand.forEach((it,k)=>{const r=find(k);(groups.get(r)||groups.set(r,[]).get(r)).push(it)});
+  const qual=it=>Math.log(1+(it.sharp||0))*2+(it.luma<DARK_BELOW||it.luma>235?-3:0)+Math.log(1+(it.size||0))*.05;
+  for(const g of groups.values()){if(g.length<2)continue;g.sort((a,b)=>qual(b)-qual(a));g.slice(1).forEach(it=>{it.similarOf=g[0].path})}
+}
+
 /** Draws a small tile and a mid-size copy that later analysis reads (so big originals are decoded only once). */
 async function makeThumb(it,MID){
   if(it.heic){it.url=art("Night",it.id+1);it.placeholder=true;return}
@@ -285,6 +318,7 @@ async function makeThumb(it,MID){
     const k=Math.min(1,MID/Math.max(bmp.width,bmp.height)),w=Math.max(1,Math.round(bmp.width*k)),h=Math.max(1,Math.round(bmp.height*k));
     const c2=new OffscreenCanvas(w,h);c2.getContext("2d").drawImage(bmp,0,0,w,h);
     it.mid=await c2.convertToBlob({type:"image/jpeg",quality:.72});
+    measure(it,bmp);
     it.url=url;
   }finally{bmp.close()}
 }
@@ -323,6 +357,10 @@ $("#go1").addEventListener("click",async()=>{
   // heic files can't be drawn or analysed here: they sort by date, and go to "Other" for scene
   good.forEach(it=>{if(it.heic){it.scene="Other";it.person="Not analysed"}});
   buildFolders();if(!tilesBuilt)buildTiles(good,true);
+  judgeQuality(good);
+  const nLow=good.filter(i=>i.lowq).length,nSim=good.filter(i=>i.similarOf).length;
+  $("#lowqNote").textContent=nLow?`${fmt(nLow)} look blurry or very dark`:"None found";$("#simNote").textContent=nSim?`${fmt(nSim)} near-copies, best of each kept`:"None found";
+  $("#optLowq").checked=S.lowq=false;$("#optSim").checked=S.similar=false;$("#optLowq").disabled=!nLow;$("#optSim").disabled=!nSim;
   const dupes=good.filter(i=>i.dupe).length,bits=[];
   bits.push(`Found ${fmt(good.length)} photos.`);if(dupes)bits.push(`${fmt(dupes)} ${dupes===1?"is an exact copy":"are exact copies"} of another.`);
   if(res.heic)bits.push(`${fmt(res.heic)} HEIC ${res.heic===1?"photo":"photos"} will sort by date only.`);
@@ -341,7 +379,7 @@ function renderPreviews(){
     const el=$(`[data-prev=${mode}]`);el.replaceChildren();
     if(mode!=="year"&&!S.analyzed[mode]){const c=document.createElement("span");c.className="chip";c.textContent="Analysed on this computer when you continue";el.append(c);return}
     const m=new Map();S.items.forEach(it=>{const k=groupKey(it,mode);m.set(k,(m.get(k)||0)+1)});
-    let ks=[...m.keys()];ks=mode==="year"?ks.sort():ks.sort((a,b)=>(a==="No faces")-(b==="No faces")||m.get(b)-m.get(a));
+    let ks=[...m.keys()];ks=mode==="year"?ks.sort():ks.sort((a,b)=>rank(a)-rank(b)||m.get(b)-m.get(a));
     ks.slice(0,4).forEach((k,i)=>{const c=document.createElement("span");c.className="chip";c.style.setProperty("--c",PALETTE[i]);const d=document.createElement("i");c.append(d,k+" ");const n=document.createElement("span");n.className="num";n.textContent=m.get(k);c.append(n);el.append(c)});
     if(ks.length>4){const c=document.createElement("span");c.className="chip";c.textContent=`+${ks.length-4} more`;el.append(c)}
   });
@@ -378,7 +416,7 @@ $("#to3").addEventListener("click",async()=>{
   }
   go(3);
   const ps=S.peopleSummary;S.peopleSummary=null;
-  if(S.mode==="people"&&ps&&(ps.known||ps.created))toast(`${ps.known?`Recognised ${fmt(ps.known)} photos of people you’ve already named. `:""}${ps.created?`${ps.created} new ${ps.created===1?"person":"people"} found.`:""}`,null);
+  if(S.mode==="people"&&ps&&(ps.known||ps.created||ps.unsure))toast(`${ps.known?`Recognised ${fmt(ps.known)} photos of people you’ve already named. `:""}${ps.created?`${ps.created} new ${ps.created===1?"person":"people"} found. `:""}${ps.unsure?`${fmt(ps.unsure)} photos were too unclear to name and are in “Not sure who”.`:""}`,null);
 });
 
 /* ---------- step 3: folder tree ---------- */
@@ -433,7 +471,7 @@ function renderTree(rebuild){
   const list=$("#tree");
   if(rebuild){rows.clear();list.replaceChildren()}
   const c=tally(),want=[...S.folders];
-  if(c.get("unsorted"))want.push(UNS);if(S.dupes&&c.get("dupes"))want.push(DUP);
+  if(c.get("unsorted"))want.push(UNS);Object.values(SYS).forEach(f=>{if(reviewOn(f.id)&&c.get(f.id))want.push(f)});
   for(const [id,li] of rows)if(!want.some(f=>f.id===id)){rows.delete(id);li.classList.add("out");setTimeout(()=>li.remove(),380)}
   want.forEach((f,i)=>{
     let li=rows.get(f.id);
@@ -445,7 +483,7 @@ function renderTree(rebuild){
   fillMoveTo();updateFit();
 }
 function updateFit(){
-  const n=S.items.length,c=tally(),fo=S.folders.length+(c.get("unsorted")?1:0)+(S.dupes&&c.get("dupes")?1:0);
+  const n=S.items.length,c=tally(),fo=S.folders.length+(c.get("unsorted")?1:0)+Object.values(SYS).filter(f=>reviewOn(f.id)&&c.get(f.id)).length;
   const short=S.copy&&S.free!=null&&S.totalBytes>S.free*.98;
   $("#fit").textContent=short?`Needs ${fmtBytes(S.totalBytes)} but only ${fmtBytes(S.free)} is free there.`:
     `${fmt(n)} photos into ${fo} folders`+(S.copy?` · needs ${fmtBytes(S.totalBytes)}`+(S.free!=null?` of ${fmtBytes(S.free)} free`:""):"");
@@ -488,6 +526,8 @@ $$("input[name=sub]").forEach(r=>r.addEventListener("change",()=>{S.sub=r.value;
 $$("input[name=how]").forEach(r=>r.addEventListener("change",()=>{S.copy=r.value==="copy";moveThumb($("#howSeg"));
   if(!S.copy)announce("Move leaves nothing behind in the source. You can still undo from history.")}));
 $("#optDup").addEventListener("change",e=>{S.dupes=e.target.checked;renderTree()});
+$("#optLowq").addEventListener("change",e=>{S.lowq=e.target.checked;renderTree()});
+$("#optSim").addEventListener("change",e=>{S.similar=e.target.checked;renderTree()});
 $("#optRename").addEventListener("change",e=>{S.rename=e.target.checked});
 function moveThumb(seg){
   const inp=$("input:checked",seg),lab=inp.parentElement,th=$(".thumb",seg);
@@ -509,7 +549,7 @@ $("#toastAct").addEventListener("click",()=>{toastFn&&toastFn();hideToast()});
 const cardMap=new Map(); // folder id -> {el,count,badge,stack,small,f}
 function buildCards(){
   const box=$("#cards");box.replaceChildren();cardMap.clear();
-  const c=tally(),list=[...S.folders];if(c.get("unsorted"))list.push(UNS);if(S.dupes&&c.get("dupes"))list.push(DUP);
+  const c=tally(),list=[...S.folders];if(c.get("unsorted"))list.push(UNS);Object.values(SYS).forEach(f=>{if(reviewOn(f.id)&&c.get(f.id))list.push(f)});
   list.forEach((f,i)=>{
     const el=document.createElement("div");el.className="card glass thin enter";el.setAttribute("role","listitem");el.style.setProperty("--c",f.color);el.style.setProperty("--i",i);
     el.innerHTML=`<span class="badge num">0</span><div class="fd" aria-hidden="true"><span class="back"></span><span class="stack"></span><span class="front"></span></div><h3></h3><small class="num"></small>`;
@@ -551,7 +591,7 @@ function plan(){
 function buildPlan(){
   return S.items.map(it=>{
     const fid=folderOf(it);let dest;
-    if(fid==="dupes")dest=DUP.name;
+    if(SYS[fid])dest=SYS[fid].name;
     else{const f=findFolder(fid);dest=f.name;const k=subKey(it);if(k)dest+="/"+k}
     return{path:it.path,date:it.date,dest};
   });
@@ -624,7 +664,7 @@ function skip(){
   refreshProg();
 }
 function finish(result){
-  if(!run)return;const c=tally(),dupN=S.dupes?(c.get("dupes")||0):0,folderN=[...cardMap.values()].filter(x=>x.count>0&&x.f.id!=="dupes").length;
+  if(!run)return;const c=tally(),dupN=Object.values(SYS).reduce((a,f)=>a+(reviewOn(f.id)?(c.get(f.id)||0):0),0),folderN=[...cardMap.values()].filter(x=>x.count>0&&!SYS[x.f.id]).length;
   const res=result||{ok:true,done:S.items.length,errors:[]};
   run=null;S.running=false;S.sorted=true;S.lastResult=res;
   const verb=S.copy?"copied":"moved",errs=(res.errors||[]).length;
@@ -638,7 +678,7 @@ function finish(result){
   }
   const st=$("#stats");st.replaceChildren();
   const stat=(b,t)=>{const e=document.createElement("span");e.className="stat";if(b!=null){const x=document.createElement("b");x.textContent=b;e.append(x," ")}e.append(t);st.append(e)};
-  if(res.ok!==false){stat(fmt(res.done-dupN>0?res.done-dupN:res.done),"sorted");if(dupN)stat(fmt(dupN),"exact copies set aside");stat(null,S.copy?"Originals untouched":"Originals moved");
+  if(res.ok!==false){stat(fmt(res.done-dupN>0?res.done-dupN:res.done),"sorted");if(dupN)stat(fmt(dupN),"set aside to review");stat(null,S.copy?"Originals untouched":"Originals moved");
     if(errs){stat(errs,"couldn’t be "+verb);console.warn(res.errors)}}
   st.classList.add("on");
   $("#ctlRun").hidden=true;$("#ctlDone").hidden=false;$("#undo").hidden=!S.lastLog;$("#openOut").hidden=res.ok===false;
@@ -678,7 +718,7 @@ function renderPeople(){
     const inp=document.createElement("input");inp.type="text";inp.className="pname";inp.maxLength=40;inp.value=p.name||"";inp.placeholder=`Person ${p.num}`;inp.setAttribute("aria-label",`Name for Person ${p.num}`);
     inp.addEventListener("change",()=>{People.rename(p.id,inp.value.replace(/[\\/:*?"<>|]/g,""));inp.value=p.name||""});
     inp.addEventListener("keydown",e=>{if(e.key==="Enter")inp.blur()});
-    const n=document.createElement("span");n.className="pcount num";n.textContent=p.last?`${fmt(p.last)} in last sort`:`${p.exemplars.length} sample faces`;
+    const n=document.createElement("span");n.className="pcount num";n.textContent=p.last?`${fmt(p.last)} in last sort`:`${p.exemplars.length} sample ${p.exemplars.length===1?"face":"faces"}`;
     const rm=document.createElement("button");rm.type="button";rm.className="icon-btn";rm.setAttribute("aria-label",`Forget ${People.label(p)}`);rm.innerHTML='<svg class="i" aria-hidden="true"><use href="#i-x"/></svg>';
     let armed=0;rm.addEventListener("click",()=>{
       if(!armed){armed=setTimeout(()=>{armed=0;rm.textContent="";rm.innerHTML='<svg class="i" aria-hidden="true"><use href="#i-x"/></svg>'},3000);rm.textContent="Forget?";rm.style.width="auto";rm.style.padding="0 12px";rm.style.borderRadius="99px";announce("Press again to forget "+People.label(p));return}
@@ -701,12 +741,15 @@ $("#teachForm").addEventListener("submit",async e=>{
   try{
     const r=await Analyzer.People.learn(name,paths,pr=>{msg.textContent=pr.phase==="model"?pr.text:`Learning faces… ${pr.done} / ${pr.total}`});
     msg.textContent=r.merged?`That’s ${People.label(r.person)}, already known. Added ${r.used} more photos to their profile.`:
-      `Added ${People.label(r.person)} from ${r.used} photo${r.used===1?"":"s"}${r.dropped?`. ${r.dropped} didn’t show a clear matching face`:""}.`;
+      `Added ${People.label(r.person)} from ${r.used} photo${r.used===1?"":"s"}${r.dropped?`. ${r.dropped} didn’t show a clear matching face`:""}.${r.few?" Add a few more photos in different light for better accuracy.":""}`;
     $("#teachName").value="";renderPeople();
   }catch(err){msg.textContent=(err&&err.userMessage)||("Couldn’t learn that face: "+(err&&err.message||err))}
   finally{btn.disabled=false}
 });
-async function openPeople(){await People.load();renderPeople();$("#teachMsg").textContent="";dlg.showModal()}
+const STRICT_HINT={strict:"Safest. Only files a photo under a name when it is clearly that person. Unclear ones go to “Not sure who”.",balanced:"A middle path. Some look-alikes may slip through.",loose:"Names more photos, but is more likely to mix up similar-looking people."};
+function paintStrict(){const v=People.strictness();$$("input[name=strict]").forEach(r=>{r.checked=r.value===v});$("#strictHint").textContent=STRICT_HINT[v];requestAnimationFrame(()=>moveThumb($("#strictSeg")))}
+$$("input[name=strict]").forEach(r=>r.addEventListener("change",()=>{People.setStrictness(r.value);S.analyzed.people=false;paintStrict()}));
+async function openPeople(){await People.load();renderPeople();$("#teachMsg").textContent="";dlg.showModal();paintStrict()}
 $("#peopleBtn").addEventListener("click",openPeople);
 $("#peopleDone").addEventListener("click",()=>dlg.close());$("#peopleClose").addEventListener("click",()=>dlg.close());
 dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close()});
