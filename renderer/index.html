@@ -182,6 +182,15 @@ button.src{width:100%;text-align:left;color:inherit}
 .root{display:flex;align-items:center;gap:10px;padding:12px 16px;font:500 13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text-2);border-bottom:1px solid var(--hair)}
 .root svg{width:18px;height:18px;color:var(--accent)}
 .root .btn{margin-left:auto;min-height:40px;padding:0 14px;font:600 13px var(--font)}
+.root #maxPlan{margin-left:auto;min-width:40px;padding:0;display:grid;place-items:center}.root #maxPlan svg{width:18px;height:18px;color:var(--text-2)}
+.panel{transition:width .6s var(--spring)}
+#s3.max .panel{--pw:min(1500px,100%)!important;max-height:calc(100dvh - 64px - 12px)}
+#s3.max .panel-wrap{align-items:flex-start}
+#s3.max .tree-card{flex:1 1 auto;min-height:55dvh}
+#s3.max #tree{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-content:start;column-gap:8px;overflow-x:hidden}
+#s3.max #tree>*{min-width:0}
+#s3.max .lead p{display:none}
+@media (prefers-reduced-motion:reduce){.panel{transition:none}}
 #tree{list-style:none;padding:6px 8px;overflow-y:auto;min-height:0;flex:1;scrollbar-width:thin}
 .row{display:grid;grid-template-rows:auto 1fr;transition:grid-template-rows .35s var(--spring),opacity .25s,transform .35s var(--spring)}
 .row.in{animation:rowIn .55s var(--spring-b) both}
@@ -292,6 +301,54 @@ button.src{width:100%;text-align:left;color:inherit}
 #toast .btn{min-height:40px;color:var(--accent);padding:0 14px}
 .mocknote{position:fixed;right:24px;bottom:18px;text-align:right;z-index:20;font-size:12px;color:var(--text-3);max-width:300px;pointer-events:none}
 
+
+/* Video Maker */
+dialog.glass.vm{width:min(1180px,96vw);max-height:94dvh;padding:0;overflow:hidden}
+dialog.glass.vm[open]{display:flex;flex-direction:column}
+.vm .vmhead{display:flex;align-items:center;justify-content:space-between;padding:22px 28px 6px}
+.vm .vmhead h2{font-size:26px}
+.vmgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,.75fr);gap:0;min-height:0;flex:1}
+.vmcol{padding:8px 28px 28px;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:22px;scrollbar-width:thin}
+.vmside{background:rgba(0,0,0,.2);border-left:1px solid var(--hair);padding-top:20px}
+.vm section>.eyebrow{margin-bottom:10px}
+.vm .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.vm .row.sp{justify-content:space-between}
+.vm .btn.sm{min-height:40px;padding:0 16px;font-size:14px}
+.vm .seg{max-width:none;width:fit-content}.vm .seg label{padding:0 16px;white-space:nowrap}
+.vm .field{display:grid;gap:6px;margin-top:10px}
+.vm .field span{font-size:12.5px;color:var(--text-3)}
+.vm input[type=text],.vm input[type=search],.vm input[type=password],.vm select{min-height:44px;border-radius:12px;padding:0 14px;background:rgba(255,255,255,.09);border:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);color:var(--text);font:inherit;width:100%}
+.vm select option{color:#111}
+.vm input:focus-visible,.vm select:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#vmThumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px;margin-top:12px;max-height:132px;overflow:hidden;border-radius:12px}
+#vmThumbs img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:9px;background:rgba(255,255,255,.08)}
+#vmThumbs .more{display:grid;place-items:center;aspect-ratio:1;border-radius:9px;background:rgba(255,255,255,.1);font-size:13px;color:var(--text-2)}
+.vstyles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.vstyle{position:relative;border-radius:var(--r-md);padding:14px 16px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);cursor:pointer;transition:background .25s,box-shadow .25s,transform .2s}
+.vstyle:active{transform:scale(.98)}
+.vstyle b{display:block;font-size:15px}.vstyle small{display:block;margin-top:3px;color:var(--text-3);font-size:12.5px;line-height:1.35}
+.vstyle input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.vstyle:has(input:checked){background:rgba(255,157,92,.16);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.vstyle:has(input:focus-visible){outline:2px solid #fff;outline-offset:2px}
+.vm .opts2{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;margin-top:8px}
+#vmResults{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
+.trk{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 10px;border-radius:14px;background:rgba(255,255,255,.06)}
+.trk .pl{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);transition:transform .15s,background .2s}
+.trk .pl:active{transform:scale(.92)}.trk .pl:hover{background:rgba(255,255,255,.2)}
+.trk .pl svg{width:18px;height:18px}
+.trk b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk small{display:block;color:var(--text-3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(143,227,176,.14);box-shadow:inset 0 0 0 1px rgba(143,227,176,.35);font-size:13.5px}
+.vstage{align-self:center;width:100%;display:grid;place-items:center}
+.vframe{position:relative;width:min(100%,260px);aspect-ratio:9/16;max-height:50dvh;border-radius:22px;overflow:hidden;background:#000 center/cover;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 24px 50px -20px rgba(0,0,0,.7);transition:aspect-ratio .5s var(--spring),width .5s var(--spring)}
+.vframe[data-a="16:9"]{aspect-ratio:16/9;width:100%}.vframe[data-a="1:1"]{aspect-ratio:1;width:min(100%,300px)}
+.vframe video{width:100%;height:100%;object-fit:contain;display:block}
+.vframe .ph{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:var(--text-3);font-size:13.5px}
+.vbar{height:6px;border-radius:9px;background:rgba(255,255,255,.12);overflow:hidden}.vbar i{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:left;background:var(--accent);border-radius:9px;transition:transform .25s}
+.vmsg{min-height:20px;font-size:13.5px;color:var(--text-2)}
+.vmsg.err{color:#ffb4a8}
+.vm a.lnk{color:var(--accent);text-decoration:underline;cursor:pointer}
+@media (max-width:900px){.vmgrid{grid-template-columns:1fr;overflow-y:auto}.vmside{border-left:0}.vmcol{overflow:visible}}
 dialog.glass{border:0;color:inherit;padding:26px 28px;width:min(580px,92vw);max-height:86dvh;overflow:auto;margin:auto;opacity:0;transform:translateY(14px) scale(.97);
   transition:opacity .25s,transform .5s var(--spring),overlay .5s allow-discrete,display .5s allow-discrete}
 dialog.glass[open]{opacity:1;transform:none}
@@ -337,6 +394,11 @@ dialog.glass::backdrop{background:rgba(5,6,8,.55);-webkit-backdrop-filter:blur(8
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></symbol>
   <symbol id="i-scene" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M4 16.5l5-5.5 4 4 2.5-2.5 4.5 4.5"/><circle cx="15.5" cy="9" r="1.4"/></symbol>
   <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.4-3.8 3.2-6 7-6s6.600 2.200 7 6"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.500-5.800-6.500-11a6.500 6.500 0 0 1 13 0c0 5.200-6.500 11-6.500 11Z"/><circle cx="12" cy="10" r="2.400"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><path d="M14 4.500h5.500V10M10 19.500H4.500V14M19.500 4.500l-6 6M4.500 19.500l6-6"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M19.500 10H14V4.500M4.500 14H10v5.500M14 10l5.500-5.500M10 14l-5.500 5.500"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="3"/><path d="M9.500 9.200v5.600l4.800-2.800-4.800-2.800Z"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 17.500V6l10-2v11.500"/><circle cx="6.500" cy="17.500" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/></symbol>
   <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.500" rx="3"/><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
@@ -354,6 +416,7 @@ dialog.glass::backdrop{background:rgba(5,6,8,.55);-webkit-backdrop-filter:blur(8
     Photo Sorter
   </div>
   <div style="display:flex;align-items:center;gap:10px">
+  <button class="btn ghost" id="vmBtn" type="button" style="min-height:44px"><svg class="i" aria-hidden="true"><use href="#i-film"/></svg>Video</button>
   <button class="btn ghost" id="peopleBtn" type="button" style="min-height:44px"><svg class="i" aria-hidden="true"><use href="#i-person"/></svg>People</button>
   <nav aria-label="Progress">
     <ol id="steps" class="glass thin" style="border-radius:999px">
@@ -430,6 +493,9 @@ dialog.glass::backdrop{background:rgba(5,6,8,.55);-webkit-backdrop-filter:blur(8
           <label class="opt"><input type="radio" name="mode" value="year">
             <span class="ico"><svg class="i"><use href="#i-cal"/></svg></span><b>Year</b><span class="radio"></span>
             <p>Uses the date the photo was taken, not the date it was copied.</p><span class="chips" data-prev="year"></span></label>
+          <label class="opt"><input type="radio" name="mode" value="place">
+            <span class="ico"><svg class="i"><use href="#i-pin"/></svg></span><b>Location</b><span class="radio"></span>
+            <p>Uses the GPS stored in the photo, matched to the nearest city on this computer. Photos without GPS borrow the place of one shot within 3 hours, or go to “No location”.</p><span class="chips" data-prev="place"></span></label>
         </fieldset>
         <p class="privacy" data-in style="--i:3"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg>Your photos never leave this computer. Scene analysis downloads a small model once, then works offline.</p>
         <div class="scan" id="scan2" role="status" aria-live="polite">
@@ -454,7 +520,7 @@ dialog.glass::backdrop{background:rgba(5,6,8,.55);-webkit-backdrop-filter:blur(8
           <p data-in style="--i:1">Rename, remove or add folders before anything is copied. Open a folder to move photos between them.</p>
         </div>
         <div class="tree-card" data-in style="--i:2">
-          <div class="root"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span id="rootPath">~/Pictures/Sorted/</span></div>
+          <div class="root"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span id="rootPath">~/Pictures/Sorted/</span><button class="btn ghost" id="maxPlan" type="button" aria-pressed="false" aria-label="Maximize folder plan" title="Maximize (Esc to close)"><svg class="i" aria-hidden="true"><use href="#i-max"/></svg></button></div>
           <ul id="tree" aria-label="Folders to create"></ul>
           <div id="moveBar"><div><div class="movebar"><span id="selCount" class="num">0 selected</span>
             <label class="vh" for="moveTo">Move selected photos to</label><select id="moveTo"></select>
@@ -530,11 +596,58 @@ dialog.glass::backdrop{background:rgba(5,6,8,.55);-webkit-backdrop-filter:blur(8
   <p id="teachMsg" class="hint" role="status" style="min-height:20px;color:var(--text-2)"></p>
   <div class="actions"><button class="btn ghost" id="mergeBtn" type="button" disabled>Merge selected</button><button class="btn primary" id="peopleDone" type="button">Done</button></div>
 </dialog>
+
+<dialog id="vmDlg" class="glass vm" aria-labelledby="vmTitle">
+  <div class="vmhead"><h2 id="vmTitle">Video Maker</h2><button class="icon-btn" id="vmClose" type="button" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  <div class="vmgrid">
+    <div class="vmcol">
+      <section aria-labelledby="vm1"><div class="eyebrow" id="vm1">1 · Photos</div>
+        <div class="row"><button class="btn ghost sm" id="vmAddPhotos" type="button">Add photos…</button><button class="btn ghost sm" id="vmAddFolders" type="button">Add folders…</button><button class="btn ghost sm" id="vmLib" type="button" hidden>Use scanned photos</button><button class="btn quiet sm" id="vmClear" type="button" hidden>Clear</button></div>
+        <p class="hint" id="vmCount" style="margin:10px 0 0" role="status">Add photos, one or more folders, or the folder you scanned. Folders include their subfolders.</p>
+        <div id="vmThumbs" aria-hidden="true"></div></section>
+      <section aria-labelledby="vm2"><div class="eyebrow" id="vm2">2 · Format and length</div>
+        <div class="row">
+          <div class="seg" role="radiogroup" aria-label="Format" id="vmAspect"><span class="thumb" aria-hidden="true"></span><label><input type="radio" name="vmAspect" value="9:16" checked>Shorts · Reels</label><label><input type="radio" name="vmAspect" value="16:9">YouTube</label><label><input type="radio" name="vmAspect" value="1:1">Square</label></div></div>
+        <div class="row" style="margin-top:10px">
+          <div class="seg" role="radiogroup" aria-label="Length" id="vmLen"><span class="thumb" aria-hidden="true"></span><label><input type="radio" name="vmLen" value="15">15 s</label><label><input type="radio" name="vmLen" value="30" checked>30 s</label><label><input type="radio" name="vmLen" value="60">60 s</label><label><input type="radio" name="vmLen" value="0">All photos</label></div></div>
+        <div class="row" style="margin-top:10px">
+          <div class="seg" role="radiogroup" aria-label="Framing" id="vmFit"><span class="thumb" aria-hidden="true"></span><label><input type="radio" name="vmFit" value="crop" checked>Smart crop</label><label><input type="radio" name="vmFit" value="blur">Fit, blurred edges</label></div></div>
+        <label class="sw" style="margin-top:6px"><span>Pick the best shots<small>Drops blurry, dark and near-duplicate photos, then spreads the rest across time. Runs on this computer.</small></span><input type="checkbox" id="vmAi" checked><span class="track"></span></label>
+        <p class="hint" id="vmFaceNote" style="margin:0"></p></section>
+      <section aria-labelledby="vm3"><div class="eyebrow" id="vm3">3 · Style and effects</div>
+        <div class="vstyles" role="radiogroup" aria-label="Style" id="vmStyles"></div>
+        <div class="opts2">
+          <label class="sw"><span>Camera motion<small>Slow zoom and pan on every photo</small></span><input type="checkbox" id="vmKb" checked><span class="track"></span></label>
+          <label class="sw"><span>Captions<small>Place and month under each photo</small></span><input type="checkbox" id="vmCap"><span class="track"></span></label>
+          <label class="sw"><span>Beat effects<small>Pulse and flash on the beat, cuts land on it</small></span><input type="checkbox" id="vmBeatFx" checked><span class="track"></span></label>
+          <label class="field" style="margin:0;align-self:center"><span>Colour look</span><select id="vmLook"><option value="">Match the style</option><option value="none">Natural</option><option value="vivid">Vivid</option><option value="warm">Warm</option><option value="cool">Cool</option><option value="film">Film</option><option value="mono">Black and white</option></select></label></div>
+        <label class="field"><span>Title (optional, shown for the first seconds)</span><input type="text" id="vmTitleTxt" maxlength="60" placeholder="Summer in Lisbon" autocomplete="off"></label></section>
+      <section aria-labelledby="vm4"><div class="eyebrow" id="vm4">4 · Music</div>
+        <form class="row" id="vmSearchForm" role="search"><label class="vh" for="vmQ">Search free music</label><input type="search" id="vmQ" placeholder="Search free music: upbeat, piano, lofi…" autocomplete="off" style="flex:1;min-width:200px"><button class="btn ghost sm" type="submit">Search</button><button class="btn quiet sm" id="vmOwn" type="button">Use my own file…</button></form>
+        <p class="hint" id="vmMusicMsg" role="status" style="margin:8px 0 0">Searches Openverse for tracks that are free to use in videos, including on YouTube and Instagram. Some require a credit line, which is saved next to your video.</p>
+        <ul id="vmResults" aria-label="Music results"></ul>
+        <div class="row" id="vmMore" hidden style="margin-top:8px"><button class="btn quiet sm" id="vmMoreBtn" type="button">More results</button></div>
+        <div id="vmPicked" style="margin-top:10px" hidden></div>
+        <details style="margin-top:12px"><summary class="hint" style="cursor:pointer">Search limits and API keys (optional)</summary>
+          <p class="hint" style="margin:8px 0">Without keys, Openverse allows only 10 searches per day. Free keys raise that a lot: register at api.openverse.org (the “auth” section of its docs), confirm the email it sends, then paste the Client ID and secret here. They are stored on this computer only.</p>
+          <div class="row"><input type="text" id="ovId" placeholder="Client ID" autocomplete="off" style="flex:1;min-width:160px"><input type="password" id="ovSecret" placeholder="Client secret" autocomplete="off" style="flex:1;min-width:160px"></div></details></section>
+    </div>
+    <div class="vmcol vmside">
+      <div class="vstage"><div class="vframe" id="vmFrame" data-a="9:16"><video id="vmVideo" controls playsinline hidden></video><div class="ph" id="vmPh">Your preview appears here.<br>Make a quick preview first, then export.</div></div></div>
+      <div class="vbar" aria-hidden="true"><i id="vmBar"></i></div>
+      <p class="vmsg" id="vmMsg" role="status"></p>
+      <div class="row"><button class="btn ghost" id="vmPreview" type="button" disabled>Quick preview</button><button class="btn primary" id="vmExport" type="button" disabled>Export video…</button><button class="btn quiet" id="vmStop" type="button" hidden>Cancel</button></div>
+      <p class="hint" id="vmDone" style="margin:0"></p>
+      <p class="hint" style="margin:0">Preview is small and fast. Export renders full HD (1080p). Everything is made on this computer; only the music search and download use the internet.</p>
+    </div>
+  </div>
+</dialog>
 <div id="fly" aria-hidden="true"></div>
 <div id="toast" class="glass" role="status" aria-live="polite"><span id="toastMsg"></span><button class="btn" id="toastAct" type="button">Undo</button></div>
 <div class="vh" id="live" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script src="analyze.js"></script>
 <script src="app.js"></script>
+<script src="video.js"></script>
 </body>
 </html>

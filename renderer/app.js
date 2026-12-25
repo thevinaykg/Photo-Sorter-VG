@@ -70,7 +70,9 @@ const DEMO_SCENES=["Mountains","Beaches","Food","City","Pets","Night"]; // only 
 const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const PALETTE=["#ff9d5c","#5cc8b0","#f2c94c","#7aa7ff","#ef6f8e","#9bd96b","#c79bff","#8bd3f0"];
 function demoItems(n){const r=mulberry(3),out=[];for(let i=0;i<n;i++)out.push({url:art(DEMO_SCENES[(r()*6)|0],100+i)});return out}
-const groupKey=(it,mode)=>mode==="scene"?(it.scene||"Other"):mode==="people"?(it.person||"Not analysed"):String(it.year);
+const placeName=it=>it.city?(it.city===it.country?it.country:`${it.city}, ${it.country}`):"No location";
+const groupKey=(it,mode)=>mode==="scene"?(it.scene||"Other"):mode==="people"?(it.person||"Not analysed"):mode==="place"?placeName(it):String(it.year);
+const NOAN=m=>m==="year"||m==="place";
 const photoURL=p=>"app://local/photo?p="+encodeURIComponent(p);
 let ENV={platform:"linux",pictures:"",home:""};
 const sepc=()=>ENV.platform==="win32"?"\\":"/";
@@ -85,7 +87,7 @@ const S={step:1,srcPath:null,destPath:"",items:[],analyzed:{scene:false,people:f
   folderSeq:0,tiles:[],sorted:false,running:false};
 const UNS={id:"unsorted",name:"Unsorted",color:"#9aa0aa",sys:true}, DUP={id:"dupes",name:"_Review/Duplicates",color:"#d4d7de",sys:true}, LOWQ={id:"lowq",name:"_Review/Low quality",color:"#c9b8a6",sys:true}, SIM={id:"similar",name:"_Review/Similar shots",color:"#b6c4d8",sys:true};
 const SYS={dupes:DUP,lowq:LOWQ,similar:SIM},reviewOn=id=>id==="dupes"?S.dupes:id==="lowq"?S.lowq:S.similar;
-const rank=k=>({"Other faces":1,"Not sure who":2,"No faces":3})[k]||0;
+const rank=k=>({"Other faces":1,"Not sure who":2,"No faces":3,"No location":4})[k]||0;
 function buildFolders(){
   const m=new Map();S.items.forEach(it=>{const k=groupKey(it,S.mode);m.set(k,(m.get(k)||0)+1)});
   let keys=[...m.keys()];
@@ -362,7 +364,7 @@ $("#go1").addEventListener("click",async()=>{
   $("#lowqNote").textContent=nLow?`${fmt(nLow)} look blurry or very dark`:"None found";$("#simNote").textContent=nSim?`${fmt(nSim)} near-copies, best of each kept`:"None found";
   $("#optLowq").checked=S.lowq=false;$("#optSim").checked=S.similar=false;$("#optLowq").disabled=!nLow;$("#optSim").disabled=!nSim;
   const dupes=good.filter(i=>i.dupe).length,bits=[];
-  bits.push(`Found ${fmt(good.length)} photos.`);if(dupes)bits.push(`${fmt(dupes)} ${dupes===1?"is an exact copy":"are exact copies"} of another.`);
+  bits.push(`Found ${fmt(good.length)} photos.`);S.places=res.places||{withGps:0,guessed:0};const pl=S.places;if(pl.withGps)bits.push(`${fmt(pl.withGps)} ${pl.withGps===1?"has":"have"} a GPS location${pl.guessed?` and ${fmt(pl.guessed)} more take it from a photo shot nearby in time`:""}.`);if(dupes)bits.push(`${fmt(dupes)} ${dupes===1?"is an exact copy":"are exact copies"} of another.`);
   if(res.heic)bits.push(`${fmt(res.heic)} HEIC ${res.heic===1?"photo":"photos"} will sort by date only.`);
   if(skipped)bits.push(`${skipped} couldn’t be read.`);
   if(res.videos)bits.push(`${fmt(res.videos)} ${res.videos===1?"video is":"videos are"} left alone.`);
@@ -375,9 +377,9 @@ $("#go1").addEventListener("click",async()=>{
 
 /* ---------- step 2: method + on-device analysis ---------- */
 function renderPreviews(){
-  ["scene","people","year"].forEach(mode=>{
+  ["scene","people","year","place"].forEach(mode=>{
     const el=$(`[data-prev=${mode}]`);el.replaceChildren();
-    if(mode!=="year"&&!S.analyzed[mode]){const c=document.createElement("span");c.className="chip";c.textContent="Analysed on this computer when you continue";el.append(c);return}
+    if(!NOAN(mode)&&!S.analyzed[mode]){const c=document.createElement("span");c.className="chip";c.textContent="Analysed on this computer when you continue";el.append(c);return}
     const m=new Map();S.items.forEach(it=>{const k=groupKey(it,mode);m.set(k,(m.get(k)||0)+1)});
     let ks=[...m.keys()];ks=mode==="year"?ks.sort():ks.sort((a,b)=>rank(a)-rank(b)||m.get(b)-m.get(a));
     ks.slice(0,4).forEach((k,i)=>{const c=document.createElement("span");c.className="chip";c.style.setProperty("--c",PALETTE[i]);const d=document.createElement("i");c.append(d,k+" ");const n=document.createElement("span");n.className="num";n.textContent=m.get(k);c.append(n);el.append(c)});
@@ -410,7 +412,7 @@ async function runAnalysis(mode){
   }finally{$("#scan2").classList.remove("on");$("#a2").style.display=""}
 }
 $("#to3").addEventListener("click",async()=>{
-  if(S.mode!=="year"&&!S.analyzed[S.mode]){
+  if(!NOAN(S.mode)&&!S.analyzed[S.mode]){
     $("#to3").disabled=true;const ok=await runAnalysis(S.mode);$("#to3").disabled=false;if(!ok)return;
     buildFolders();renderPreviews();paintRings();paintAmbient();
   }
@@ -766,4 +768,11 @@ dlg.addEventListener("close",()=>{$("#peopleBtn").focus({preventScroll:true})});
   requestAnimationFrame(()=>placeThumbs());
   document.fonts&&document.fonts.ready.then(()=>movePill(true));
   await refreshDrives();setInterval(refreshDrives,4000);
+})();
+
+/* Maximize the folder plan */
+(()=>{const b=$("#maxPlan"),s3=$("#s3");
+  const set=on=>{s3.classList.toggle("max",on);b.setAttribute("aria-pressed",on);b.setAttribute("aria-label",on?"Restore folder plan size":"Maximize folder plan");$("use",b).setAttribute("href",on?"#i-min":"#i-max");s3.scrollTop=0};
+  b.addEventListener("click",()=>set(!s3.classList.contains("max")));
+  addEventListener("keydown",e=>{if(e.key==="Escape"&&s3.classList.contains("max")&&!document.querySelector("dialog[open]")){set(false);b.focus()}});
 })();
