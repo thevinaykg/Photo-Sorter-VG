@@ -348,6 +348,15 @@ dialog.glass.vm[open]{display:flex;flex-direction:column}
 .vmsg{min-height:20px;font-size:13.5px;color:var(--text-2)}
 .vmsg.err{color:#ffb4a8}
 .vm a.lnk{color:var(--accent);text-decoration:underline;cursor:pointer}
+.collapse{display:grid;grid-template-rows:1fr;transition:grid-template-rows .45s var(--spring),opacity .3s}
+.collapse>div{min-height:0;overflow:hidden}
+.collapse.closed{grid-template-rows:0fr;opacity:0}
+#vmToggle .chev{transform:rotate(90deg);transition:transform .45s var(--spring-b)}
+#vmToggle[aria-expanded=false] .chev{transform:rotate(0)}
+#vmResults{max-height:360px;overflow-y:auto;padding-right:4px;scrollbar-width:thin}
+.trk .art{width:44px;height:44px;border-radius:10px;object-fit:cover;background:rgba(255,255,255,.1)}
+.tag{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:99px;background:rgba(255,157,92,.18);color:var(--accent);font-size:11px;font-weight:600}
+@media (prefers-reduced-motion:reduce){.collapse,#vmToggle .chev{transition:none}}
 @media (max-width:900px){.vmgrid{grid-template-columns:1fr;overflow-y:auto}.vmside{border-left:0}.vmcol{overflow:visible}}
 dialog.glass{border:0;color:inherit;padding:26px 28px;width:min(580px,92vw);max-height:86dvh;overflow:auto;margin:auto;opacity:0;transform:translateY(14px) scale(.97);
   transition:opacity .25s,transform .5s var(--spring),overlay .5s allow-discrete,display .5s allow-discrete}
@@ -623,10 +632,15 @@ dialog.glass::backdrop{background:rgba(5,6,8,.55);-webkit-backdrop-filter:blur(8
           <label class="field" style="margin:0;align-self:center"><span>Colour look</span><select id="vmLook"><option value="">Match the style</option><option value="none">Natural</option><option value="vivid">Vivid</option><option value="warm">Warm</option><option value="cool">Cool</option><option value="film">Film</option><option value="mono">Black and white</option></select></label></div>
         <label class="field"><span>Title (optional, shown for the first seconds)</span><input type="text" id="vmTitleTxt" maxlength="60" placeholder="Summer in Lisbon" autocomplete="off"></label></section>
       <section aria-labelledby="vm4"><div class="eyebrow" id="vm4">4 · Music</div>
-        <form class="row" id="vmSearchForm" role="search"><label class="vh" for="vmQ">Search free music</label><input type="search" id="vmQ" placeholder="Search free music: upbeat, piano, lofi…" autocomplete="off" style="flex:1;min-width:200px"><button class="btn ghost sm" type="submit">Search</button><button class="btn quiet sm" id="vmOwn" type="button">Use my own file…</button></form>
-        <p class="hint" id="vmMusicMsg" role="status" style="margin:8px 0 0">Searches Openverse for tracks that are free to use in videos, including on YouTube and Instagram. Some require a credit line, which is saved next to your video.</p>
-        <ul id="vmResults" aria-label="Music results"></ul>
-        <div class="row" id="vmMore" hidden style="margin-top:8px"><button class="btn quiet sm" id="vmMoreBtn" type="button">More results</button></div>
+        <div class="seg" role="radiogroup" aria-label="Music source" id="vmSrc"><span class="thumb" aria-hidden="true"></span><label><input type="radio" name="vmSrc" value="free" checked>Free to use</label><label><input type="radio" name="vmSrc" value="songs">Bollywood &amp; Hindi songs</label></div>
+        <form class="row" id="vmSearchForm" role="search" style="margin-top:10px"><label class="vh" for="vmQ">Search music</label><input type="search" id="vmQ" placeholder="Search free music: upbeat, piano, lofi…" autocomplete="off" style="flex:1;min-width:200px"><button class="btn ghost sm" type="submit">Search</button><button class="btn quiet sm" id="vmOwn" type="button">Use my own file…</button></form>
+        <div class="row" id="vmChips" role="group" aria-label="Quick searches" style="margin-top:8px"></div>
+        <p class="hint" id="vmSrcNote" style="margin:8px 0 0"></p>
+        <p class="hint" id="vmMusicMsg" role="status" style="margin:8px 0 0"></p>
+        <div class="row sp" id="vmResHead" hidden style="margin-top:10px"><span class="hint" id="vmResCount" style="margin:0"></span>
+          <button class="btn quiet sm" id="vmToggle" type="button" aria-expanded="true" aria-controls="vmResWrap"><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg><span>Hide results</span></button></div>
+        <div id="vmResWrap" class="collapse"><div><ul id="vmResults" aria-label="Music results"></ul>
+          <div class="row" id="vmMore" hidden style="margin-top:8px"><button class="btn quiet sm" id="vmMoreBtn" type="button">More results</button></div></div></div>
         <div id="vmPicked" style="margin-top:10px" hidden></div>
         <details style="margin-top:12px"><summary class="hint" style="cursor:pointer">Search limits and API keys (optional)</summary>
           <p class="hint" style="margin:8px 0">Without keys, Openverse allows only 10 searches per day. Free keys raise that a lot: register at api.openverse.org (the “auth” section of its docs), confirm the email it sends, then paste the Client ID and secret here. They are stored on this computer only.</p>

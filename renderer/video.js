@@ -10,7 +10,26 @@ const STY = {
 };
 const V = { items: [], aspect: "9:16", len: 30, fit: "crop", style: "punchy", music: null, q: "", page: 1, pages: 1, busy: false, audio: null, playing: null, last: null };
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const unitsOf = (it) => it;
+const CHIPS = {
+  free: ["Upbeat", "Cinematic", "Lofi", "Piano", "Indian classical", "Sitar", "Tabla", "Bhangra"],
+  songs: ["Bollywood", "Hindi romantic", "Hindi dance", "Punjabi", "Arijit Singh", "Retro Bollywood", "Bollywood party"],
+};
+const NOTE = {
+  free: "Free to use: tracks whose licence allows commercial use and remixing, so they are safe on YouTube and Instagram. Some need a credit line, saved next to your video.",
+  songs: "Commercial songs. Apple provides 30 second previews for listening and choosing; the app uses the preview for your Quick preview only. To export, attach your own copy of the song that you have the rights to use. Instagram and YouTube often mute, block or claim videos that use commercial songs, so check before you post.",
+};
+V.src = "free";
+function paintSrc() {
+  $("#vmSrcNote").textContent = NOTE[V.src];
+  $("#vmQ").placeholder = V.src === "free" ? "Search free music: upbeat, piano, lofi…" : "Search songs: movie, singer, mood…";
+  const c = $("#vmChips"); c.replaceChildren();
+  CHIPS[V.src].forEach((t) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost sm"; b.textContent = t; b.addEventListener("click", () => { $("#vmQ").value = t; search(1); }); c.append(b); });
+}
+function setOpen(open) {
+  $("#vmResWrap").classList.toggle("closed", !open); $("#vmResWrap").inert = !open;
+  const t = $("#vmToggle"); t.setAttribute("aria-expanded", open); $("span", t).textContent = open ? "Hide results" : "Show results";
+}
+$("#vmToggle").addEventListener("click", () => setOpen($("#vmToggle").getAttribute("aria-expanded") !== "true"));
 
 /* ---- styles list ---- */
 Object.entries(STY).forEach(([k, s], i) => {
@@ -23,6 +42,7 @@ const seg = (name, fn) => $$(`input[name=${name}]`).forEach((r) => r.addEventLis
 seg("vmAspect", (v) => { V.aspect = v; $("#vmFrame").dataset.a = v; });
 seg("vmLen", (v) => { V.len = +v; });
 seg("vmFit", (v) => { V.fit = v; faceNote(); });
+seg("vmSrc", (val) => { V.src = val; paintSrc(); $("#vmResults").replaceChildren(); $("#vmResHead").hidden = true; $("#vmMore").hidden = true; $("#vmMusicMsg").textContent = ""; });
 const paintSegs = () => $$("#vmDlg .seg").forEach((s) => moveThumb(s));
 
 /* ---- opening and closing ---- */
@@ -30,7 +50,7 @@ async function open() {
   $("#vmLib").hidden = !(S.items && S.items.length);
   if (!$("#vmLib").hidden) $("#vmLib").textContent = `Use the ${fmt(S.items.length)} scanned photos`;
   try { const k = JSON.parse((await api.storeRead("openverse.json")) || "{}"); $("#ovId").value = k.id || ""; $("#ovSecret").value = k.secret || ""; } catch { /* none saved */ }
-  dlg.showModal(); requestAnimationFrame(paintSegs); faceNote(); refresh();
+  dlg.showModal(); requestAnimationFrame(paintSegs); faceNote(); paintSrc(); refresh();
 }
 function close() { stopPreview(); dlg.close(); }
 $("#vmBtn").addEventListener("click", open); $("#vmClose").addEventListener("click", close);
@@ -77,11 +97,12 @@ const cache = new Map();
 async function search(page) {
   const q = $("#vmQ").value.trim(); if (!q) { $("#vmQ").focus(); return; }
   V.q = q; V.page = page; $("#vmMusicMsg").textContent = "Searching…";
-  const ck = q.toLowerCase() + "|" + page;
-  let r = cache.get(ck); if (!r) { r = await api.musicSearch({ q, page, creds: keys() }); if (r.ok) cache.set(ck, r); }
+  const ck = V.src + "|" + q.toLowerCase() + "|" + page;
+  let r = cache.get(ck); if (!r) { r = await api.musicSearch({ q, page, creds: keys(), source: V.src }); if (r.ok) cache.set(ck, r); }
   if (!r.ok) { $("#vmMusicMsg").textContent = r.error; return; }
   V.pages = r.pages; const ul = $("#vmResults"); if (page === 1) ul.replaceChildren();
-  $("#vmMusicMsg").textContent = r.tracks.length || page > 1 ? `${fmt(r.total)} tracks found for “${q}”. Only tracks free for commercial use and remixing are shown.` : `Nothing found for “${q}”. Try a simpler word like “piano” or “happy”.`;
+  $("#vmMusicMsg").textContent = r.tracks.length || page > 1 ? "" : `Nothing found for “${q}”. Try a simpler word like “piano”${V.src === "songs" ? " or a singer’s name" : " or “happy”"}.`;
+  $("#vmResHead").hidden = !(r.tracks.length || page > 1); $("#vmResCount").textContent = `${fmt(r.total)} ${V.src === "songs" ? "songs" : "tracks"} for “${q}”`; setOpen(true);
   r.tracks.forEach((t) => {
     const li = document.createElement("li"); li.className = "trk";
     const pb = document.createElement("button"); pb.type = "button"; pb.className = "pl"; pb.dataset.label = `Play ${t.title}`; pb.setAttribute("aria-label", pb.dataset.label); pb.innerHTML = PLAY;
@@ -91,9 +112,10 @@ async function search(page) {
       a.addEventListener("ended", stopPreview); a.addEventListener("error", () => { stopPreview(); $("#vmMusicMsg").textContent = "That preview couldn’t be played."; }); a.play().catch(() => stopPreview());
     });
     const info = document.createElement("div"); const b = document.createElement("b"), s = document.createElement("small");
-    b.textContent = t.title; s.textContent = [t.artist, mmss(t.seconds), t.license + (t.needsCredit ? " · credit required" : "")].filter(Boolean).join(" · "); info.append(b, s);
+    b.textContent = t.title; s.textContent = [t.artist, t.album, mmss(t.seconds), t.previewOnly ? "30 s preview" : t.license + (t.needsCredit ? " · credit required" : "")].filter(Boolean).join(" · "); info.append(b, s);
     const use = document.createElement("button"); use.type = "button"; use.className = "btn ghost sm"; use.textContent = "Use"; use.addEventListener("click", () => pick(t, use));
-    li.append(pb, info, use); ul.append(li);
+    if (t.thumb) { const a = new Image(); a.className = "art"; a.alt = ""; a.src = t.thumb; li.style.gridTemplateColumns = "44px 44px minmax(0,1fr) auto"; li.append(pb, a, info, use); } else li.append(pb, info, use);
+    ul.append(li);
   });
   $("#vmMore").hidden = page >= V.pages;
 }
@@ -103,8 +125,8 @@ async function pick(t, btn) {
   stopPreview(); btn.disabled = true; btn.textContent = "Getting…"; $("#vmMusicMsg").textContent = "Downloading the track and finding its beat…";
   const r = await api.musicGet(t); btn.disabled = false; btn.textContent = "Use";
   if (!r.ok) { $("#vmMusicMsg").textContent = r.error; return; }
-  setMusic({ file: r.file, beat: r.beat, title: t.title, artist: t.artist, credit: t.needsCredit ? t.credit : "", license: t.license });
-  $("#vmMusicMsg").textContent = "";
+  setMusic({ file: r.file, beat: r.beat, title: t.title, artist: t.artist, credit: t.needsCredit ? t.credit : "", license: t.license, previewOnly: !!t.previewOnly });
+  $("#vmMusicMsg").textContent = ""; setOpen(false);
 }
 $("#vmOwn").addEventListener("click", async () => {
   $("#vmMusicMsg").textContent = ""; const r = await api.musicFile(); if (!r) return;
@@ -115,9 +137,16 @@ $("#vmOwn").addEventListener("click", async () => {
 function setMusic(m) {
   V.music = m; const box = $("#vmPicked"); box.hidden = !m; box.replaceChildren(); if (!m) return;
   const p = document.createElement("span"); p.className = "pill";
-  p.textContent = `${m.title}${m.artist ? " · " + m.artist : ""} · ${Math.round(m.beat.bpm)} BPM${m.beat.confidence < 0.35 ? " (beat unclear)" : ""}`;
+  const bb = m.ownBeat || m.beat; p.textContent = `${m.title}${m.artist ? " · " + m.artist : ""} · ${Math.round(bb.bpm)} BPM${bb.confidence < 0.35 ? " (beat unclear)" : ""}`;
   const x = document.createElement("button"); x.type = "button"; x.className = "btn quiet sm"; x.textContent = "Remove"; x.addEventListener("click", () => setMusic(null));
   box.append(p, " ", x);
+  if (m.previewOnly) {
+    const n = document.createElement("p"); n.className = "hint"; n.style.margin = "8px 0 0";
+    n.textContent = m.ownFile ? "Using your own file for the video." : "This is a 30 second preview. It is used for Quick preview only. To export, attach your own copy of this song.";
+    const a = document.createElement("button"); a.type = "button"; a.className = "btn ghost sm"; a.style.marginTop = "8px"; a.textContent = m.ownFile ? "Choose a different file…" : "Attach my file for export…";
+    a.addEventListener("click", async () => { const r = await api.musicFile(); if (!r) return; if (!r.ok) { $("#vmMusicMsg").textContent = r.error; return; } m.ownFile = r.file; m.ownBeat = r.beat; setMusic(m); });
+    box.append(n, a);
+  }
   if (m.credit) { const n = document.createElement("p"); n.className = "hint"; n.style.margin = "8px 0 0"; n.textContent = "This licence requires credit. The credit line is saved in a text file next to your video; paste it into the video description."; box.append(n); }
 }
 
@@ -140,7 +169,11 @@ const labelOf = (it) => { const d = new Date(it.date), when = `${MONTHS[d.getMon
 let off = null;
 async function make(quality) {
   if (V.busy || !V.items.length) return;
-  let out = null;
+  let out = null, m = V.music;
+  if (m && m.previewOnly) {
+    if (m.ownFile) m = { ...m, file: m.ownFile, beat: m.ownBeat, credit: "" };
+    else if (quality === "final") { msg("That song is a 30 second preview. Attach your own copy of it (button under the music) to export, or pick a free track.", true); return; }
+  }
   if (quality === "final") { out = await api.videoSaveAs(($("#vmTitleTxt").value.trim() || "Photo video").replace(/[\\/:*?"<>|]/g, "") + ".mp4"); if (!out) return; }
   V.busy = true; $("#vmPreview").disabled = $("#vmExport").disabled = true; $("#vmStop").hidden = false; $("#vmDone").textContent = ""; bar(0.02);
   off = api.onVideo((p) => {
@@ -150,7 +183,7 @@ async function make(quality) {
     else if (p.phase === "render") { msg(`${quality === "preview" ? "Making the preview" : "Rendering"}… ${Math.round(p.p * 100)}%`); bar(0.5 + p.p * 0.5); }
   });
   try {
-    const m = V.music, st = STY[V.style], beatOn = !!m && $("#vmBeatFx").checked;
+    const st = STY[V.style], beatOn = !!m && $("#vmBeatFx").checked;
     const beatInfo = m ? m.beat : null, perClip = st.per;
     const B = beatInfo && beatOn ? Math.max(1, Math.round(perClip / beatInfo.beat)) * beatInfo.beat : perClip;
     const avail = m ? Math.max(6, m.beat.duration - m.beat.offset) : Infinity;

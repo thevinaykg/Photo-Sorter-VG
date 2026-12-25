@@ -154,7 +154,7 @@ ipcMain.handle("video:plan", async (_e, { items, count, faces }) => {
   finally { w.close(); }
 });
 
-ipcMain.handle("music:search", async (_e, o) => { try { return { ok: true, ...(await music.search(o)) }; } catch (e) { return { ok: false, error: /fetch failed/.test(String(e.message)) ? "Couldn't reach the music service. Check your internet connection." : String(e.message || e) }; } });
+ipcMain.handle("music:search", async (_e, o) => { try { return { ok: true, ...(await (o.source === "songs" ? music.searchSongs(o) : music.search(o))) }; } catch (e) { console.error("music search:", e && e.cause ? e.cause : e); return { ok: false, error: /fetch failed/.test(String(e.message)) ? "Couldn't reach the music service. Check your internet connection." : String(e.message || e) }; } });
 ipcMain.handle("music:get", async (_e, track) => {
   try { const file = await music.download(track, musicDir()); return { ok: true, file, beat: await analyseBeats(file) }; }
   catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
