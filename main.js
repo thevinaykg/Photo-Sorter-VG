@@ -1,0 +1,74 @@
+"use strict";
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net } = require("electron");
+const path = require("path");
+const fs = require("fs");
+const { pathToFileURL } = require("url");
+const { scanFolder } = require("./lib/scan");
+const { runSort, undoSort } = require("./lib/sort");
+const { listDrives } = require("./lib/drives");
+
+// One origin for the UI, the workers and the photo files, so workers can fetch what they need.
+protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
+
+let win, cancelScan = false, cancelSort = false;
+const allowedRoots = new Set(); // photos can only be read from folders the user picked
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1360, height: 860, minWidth: 980, minHeight: 640, backgroundColor: "#08090c", title: "Photo Sorter", show: false,
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.setMenuBarVisibility(false);
+  win.once("ready-to-show", () => win.show());
+  win.loadURL("app://local/renderer/index.html");
+}
+
+app.whenReady().then(() => {
+  protocol.handle("app", async (req) => {
+    const u = new URL(req.url);
+    if (u.pathname === "/photo") {
+      const p = path.resolve(u.searchParams.get("p") || "");
+      const ok = [...allowedRoots].some(r => { const rel = path.relative(r, p); return rel && !rel.startsWith("..") && !path.isAbsolute(rel); });
+      if (!ok) return new Response("forbidden", { status: 403 });
+      return net.fetch(pathToFileURL(p).toString());
+    }
+    const rel = decodeURIComponent(u.pathname);
+    const allowed = rel.startsWith("/renderer/") || rel.startsWith("/node_modules/@huggingface/transformers/dist/") || rel.startsWith("/node_modules/@vladmandic/human/");
+    const full = path.join(__dirname, rel);
+    if (!allowed || !full.startsWith(__dirname)) return new Response("not found", { status: 404 });
+    return net.fetch(pathToFileURL(full).toString());
+  });
+  createWindow();
+  app.on("activate", () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
+});
+app.on("window-all-closed", () => app.quit());
+
+const send = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); };
+
+ipcMain.handle("env", () => ({ platform: process.platform, pictures: app.getPath("pictures"), home: app.getPath("home") }));
+ipcMain.handle("drives", () => listDrives());
+ipcMain.handle("pickFolder", async (_e, { title, defaultPath }) => {
+  const r = await dialog.showOpenDialog(win, { title, defaultPath, properties: ["openDirectory", "createDirectory"] });
+  return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle("scan", async (_e, { root, exclude }) => {
+  cancelScan = false; allowedRoots.add(path.resolve(root));
+  try {
+    const r = await scanFolder({ root, exclude, isCancelled: () => cancelScan, onProgress: p => send("scan:progress", p) });
+    return { ok: true, ...r };
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+});
+ipcMain.handle("scan:cancel", () => { cancelScan = true; });
+ipcMain.handle("freeSpace", async (_e, dir) => {
+  try { let d = dir; while (!fs.existsSync(d) && path.dirname(d) !== d) d = path.dirname(d); const s = await fs.promises.statfs(d); return s.bavail * s.bsize; } catch { return null; }
+});
+ipcMain.handle("sort", async (_e, { plan, destRoot, mode, renameByDate }) => {
+  cancelSort = false;
+  try {
+    const r = await runSort({ plan, destRoot, mode, renameByDate, isCancelled: () => cancelSort, onProgress: (done, total) => send("sort:progress", { done, total }) });
+    return { ok: true, ...r };
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+});
+ipcMain.handle("sort:cancel", () => { cancelSort = true; });
+ipcMain.handle("undo", async (_e, logFile) => { try { return { ok: true, ...(await undoSort(logFile)) }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcMain.handle("open", (_e, p) => shell.openPath(p));
