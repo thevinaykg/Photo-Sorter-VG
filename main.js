@@ -33,7 +33,7 @@ app.whenReady().then(() => {
       return net.fetch(pathToFileURL(p).toString());
     }
     const rel = decodeURIComponent(u.pathname);
-    const allowed = rel.startsWith("/renderer/") || rel.startsWith("/node_modules/@huggingface/transformers/dist/") || rel.startsWith("/node_modules/@vladmandic/human/");
+    const allowed = rel.startsWith("/renderer/") || rel.startsWith("/node_modules/@huggingface/transformers/dist/") || rel.startsWith("/node_modules/@vladmandic/human/") || rel.startsWith("/node_modules/@tensorflow/tfjs-backend-wasm/dist/");
     const full = path.join(__dirname, rel);
     if (!allowed || !full.startsWith(__dirname)) return new Response("not found", { status: 404 });
     return net.fetch(pathToFileURL(full).toString());
@@ -71,4 +71,19 @@ ipcMain.handle("sort", async (_e, { plan, destRoot, mode, renameByDate }) => {
 });
 ipcMain.handle("sort:cancel", () => { cancelSort = true; });
 ipcMain.handle("undo", async (_e, logFile) => { try { return { ok: true, ...(await undoSort(logFile)) }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+// small persistent stores (people, face cache) live in the app's own data folder
+const storeFile = (name) => path.join(app.getPath("userData"), String(name).replace(/[^a-z0-9._-]/gi, "_"));
+ipcMain.handle("store:read", async (_e, name) => { try { return await fs.promises.readFile(storeFile(name), "utf8"); } catch { return null; } });
+ipcMain.handle("store:write", async (_e, name, text) => {
+  const f = storeFile(name), tmp = f + ".tmp"; await fs.promises.mkdir(path.dirname(f), { recursive: true });
+  await fs.promises.writeFile(tmp, text); await fs.promises.rename(tmp, f); return true;
+});
+ipcMain.handle("store:append", async (_e, name, text) => { const f = storeFile(name); await fs.promises.mkdir(path.dirname(f), { recursive: true }); await fs.promises.appendFile(f, text); return true; });
+ipcMain.handle("pickPhotos", async (_e, { title }) => {
+  const r = await dialog.showOpenDialog(win, { title, defaultPath: app.getPath("pictures"), properties: ["openFile", "multiSelections"],
+    filters: [{ name: "Photos", extensions: ["jpg", "jpeg", "png", "webp", "bmp", "gif", "tif", "tiff", "avif"] }] });
+  if (r.canceled) return [];
+  r.filePaths.forEach((p) => allowedRoots.add(path.dirname(path.resolve(p))));
+  return r.filePaths;
+});
 ipcMain.handle("open", (_e, p) => shell.openPath(p));

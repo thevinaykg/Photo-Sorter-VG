@@ -89,6 +89,7 @@ function buildFolders(){
   let keys=[...m.keys()];
   if(S.mode==="year")keys.sort();else keys.sort((a,b)=>(a==="No faces")-(b==="No faces")||m.get(b)-m.get(a));
   S.folders=keys.map((k,i)=>({id:"f"+(S.folderSeq++),key:k,name:k,color:PALETTE[i%PALETTE.length],custom:false}));
+  if(S.mode==="people"){const m=new Map();S.items.forEach(it=>{if(it.personId)m.set(it.person,it.personId)});S.folders.forEach(f=>{f.personId=m.get(f.key)||null})}
   S.over.clear();S.sel.clear();S.open.clear();
 }
 const allFolders=()=>S.folders;
@@ -273,7 +274,9 @@ function scanText(label,num,p){$("#scanLabel").textContent=label;$("#scanNum").t
 async function makeThumb(it,MID){
   if(it.heic){it.url=art("Night",it.id+1);it.placeholder=true;return}
   const resp=await fetch(photoURL(it.path));if(!resp.ok)throw new Error("read failed");
-  const bmp=await createImageBitmap(await resp.blob());
+  const big=Math.max(it.w||0,it.h||0);   // known from EXIF: lets the decoder skip full-size decoding
+  const opts=big>MID*1.5?(it.w>=it.h?{resizeWidth:MID,resizeQuality:"medium"}:{resizeHeight:MID,resizeQuality:"medium"}):undefined;
+  const bmp=await createImageBitmap(await resp.blob(),opts);
   try{
     const T=96,c=new OffscreenCanvas(T,T),g=c.getContext("2d"),m=Math.min(bmp.width,bmp.height);
     g.drawImage(bmp,(bmp.width-m)/2,(bmp.height-m)/2,m,m,0,0,T,T);
@@ -303,15 +306,15 @@ $("#go1").addEventListener("click",async()=>{
   const items=res.items;items.forEach(it=>{it.scene=null;it.person=null});
   const MID=items.length>3000?384:480,order=items.map((_,i)=>i),r=mulberry(11);
   order.sort(()=>r()-.5);
-  const first=order.slice(0,90),rest=order.slice(90);let done=0,tilesBuilt=false;
+  const LANES=Math.max(3,Math.min(8,navigator.hardwareConcurrency||4)),first=order.slice(0,90),rest=order.slice(90);let done=0,tilesBuilt=false;
   const doOne=async i=>{
     if(scanAbort)return;const it=items[i];
     try{await makeThumb(it,MID)}catch{it.bad=true}
     scanText("Making previews…",`${fmt(++done)} / ${fmt(items.length)}`,.4+.6*done/items.length);
   };
-  await pool(first,4,doOne);
+  await pool(first,LANES,doOne);
   if(!scanAbort){buildTiles(items.filter(i=>i.url),true);tilesBuilt=true}
-  await pool(rest,4,doOne);
+  await pool(rest,LANES,doOne);
   if(scanAbort){setScanUI(false);$("#scanMsg").textContent="Scan cancelled.";return}
   const good=items.filter(i=>!i.bad),skipped=items.length-good.length;
   S.items=good;S.analyzed={scene:false,people:false};
@@ -355,13 +358,13 @@ async function runAnalysis(mode){
   const cb=(p)=>{
     if(p.phase==="model"){lab.textContent=p.text;num.textContent=p.pct!=null?Math.round(p.pct)+"%":"";setBar(bar,(p.pct||0)/100)}
     else{const eta=p.done>20?Math.round((performance.now()-t0)/p.done*(p.total-p.done)/1000):null;
-      lab.textContent=mode==="scene"?"Looking at your photos…":"Finding faces…";
-      num.textContent=`${fmt(p.done)} / ${fmt(p.total)}`+(eta&&eta>5?`  ·  about ${eta>90?Math.round(eta/60)+" min":eta+" s"} left`:"");setBar(bar,p.done/p.total)}
+      lab.textContent=mode==="scene"?"Looking at your photos…":(p.cached&&p.done<=p.cached?"Using what it remembers…":"Finding faces…");
+      num.textContent=`${fmt(p.done)} / ${fmt(p.total)}`+(p.cached?`  ·  ${fmt(p.cached)} remembered`:"")+(eta&&eta>5?`  ·  about ${eta>90?Math.round(eta/60)+" min":eta+" s"} left`:"");setBar(bar,p.done/p.total)}
   };
   try{
-    if(mode==="scene")await Analyzer.scene(todo,cb);else await Analyzer.people(todo,cb);
+    if(mode==="scene")await Analyzer.scene(todo,cb);else S.peopleSummary=await Analyzer.people(todo,cb);
     const byPath=new Map(S.items.filter(i=>!i.dupe).map(i=>[i.path,i]));
-    S.items.forEach(i=>{if(i.dupe){const o=byPath.get(i.dupeOf);if(o){i.scene=o.scene;i.person=o.person}else{i.scene=i.scene||"Other";i.person=i.person||"No faces"}}});
+    S.items.forEach(i=>{if(i.dupe){const o=byPath.get(i.dupeOf);if(o){i.scene=o.scene;i.person=o.person;i.personId=o.personId}else{i.scene=i.scene||"Other";i.person=i.person||"No faces"}}});
     S.items.forEach(i=>{if(!i.scene)i.scene="Other";if(!i.person)i.person="No faces"});
     S.analyzed[mode]=true;return true;
   }catch(e){
@@ -374,6 +377,8 @@ $("#to3").addEventListener("click",async()=>{
     buildFolders();renderPreviews();paintRings();paintAmbient();
   }
   go(3);
+  const ps=S.peopleSummary;S.peopleSummary=null;
+  if(S.mode==="people"&&ps&&(ps.known||ps.created))toast(`${ps.known?`Recognised ${fmt(ps.known)} photos of people you’ve already named. `:""}${ps.created?`${ps.created} new ${ps.created===1?"person":"people"} found.`:""}`,null);
 });
 
 /* ---------- step 3: folder tree ---------- */
@@ -394,7 +399,7 @@ function buildRow(f){
     if(!v){v=f.name;announce("Folder name can’t be empty")}
     else if(S.folders.some(o=>o!==f&&o.name.toLowerCase()===v.toLowerCase())){let k=2;while(S.folders.some(o=>o.name.toLowerCase()===`${v} ${k}`.toLowerCase()))k++;v=`${v} ${k}`;announce("That name is taken, so we added a number")}
     else if(v!==inp.value.trim())announce("Removed characters that folders can’t contain");
-    f.name=v;inp.value=v;$(".rm",li)?.setAttribute("aria-label",`Remove ${v} folder`);$(".chev",li).setAttribute("aria-label",`Show photos in ${v}`);
+    f.name=v;inp.value=v;if(S.mode==="people"&&f.personId)Analyzer.People.rename(f.personId,v);$(".rm",li)?.setAttribute("aria-label",`Remove ${v} folder`);$(".chev",li).setAttribute("aria-label",`Show photos in ${v}`);
   });
   inp.addEventListener("keydown",e=>{if(e.key==="Enter")inp.blur()});
   const chev=$(".chev",li);chev.setAttribute("aria-label",`Show photos in ${f.name}`);
@@ -660,6 +665,52 @@ $("#again").addEventListener("click",()=>{
   S.analyzed={scene:false,people:false};S.lastLog=null;S.srcPath=null;$("#go1").disabled=true;renderSources();
   go(1);buildTiles(demoItems(90),true);
 });
+
+/* ---------- people manager ---------- */
+const dlg=$("#peopleDlg"),People=Analyzer.People;
+function renderPeople(){
+  const ul=$("#peopleList");ul.replaceChildren();const ps=People.list();
+  $("#peopleEmpty").hidden=ps.length>0;
+  ps.forEach(p=>{
+    const li=document.createElement("li");li.className="prow";
+    const cb=document.createElement("input");cb.type="checkbox";cb.className="pcb";cb.dataset.id=p.id;cb.setAttribute("aria-label",`Select ${People.label(p)} to merge`);cb.addEventListener("change",updateMerge);
+    const th=document.createElement("span");th.className="pthumb";if(p.thumb){const im=new Image();im.alt="";im.src=p.thumb;th.append(im)}else th.textContent=People.label(p)[0].toUpperCase();
+    const inp=document.createElement("input");inp.type="text";inp.className="pname";inp.maxLength=40;inp.value=p.name||"";inp.placeholder=`Person ${p.num}`;inp.setAttribute("aria-label",`Name for Person ${p.num}`);
+    inp.addEventListener("change",()=>{People.rename(p.id,inp.value.replace(/[\\/:*?"<>|]/g,""));inp.value=p.name||""});
+    inp.addEventListener("keydown",e=>{if(e.key==="Enter")inp.blur()});
+    const n=document.createElement("span");n.className="pcount num";n.textContent=p.last?`${fmt(p.last)} in last sort`:`${p.exemplars.length} sample faces`;
+    const rm=document.createElement("button");rm.type="button";rm.className="icon-btn";rm.setAttribute("aria-label",`Forget ${People.label(p)}`);rm.innerHTML='<svg class="i" aria-hidden="true"><use href="#i-x"/></svg>';
+    let armed=0;rm.addEventListener("click",()=>{
+      if(!armed){armed=setTimeout(()=>{armed=0;rm.textContent="";rm.innerHTML='<svg class="i" aria-hidden="true"><use href="#i-x"/></svg>'},3000);rm.textContent="Forget?";rm.style.width="auto";rm.style.padding="0 12px";rm.style.borderRadius="99px";announce("Press again to forget "+People.label(p));return}
+      clearTimeout(armed);People.remove(p.id);renderPeople();announce("Forgot "+People.label(p));
+    });
+    li.append(cb,th,inp,n,rm);ul.append(li);
+  });
+  updateMerge();
+}
+function updateMerge(){$("#mergeBtn").disabled=$$(".pcb:checked").length<2}
+$("#mergeBtn").addEventListener("click",()=>{
+  const ids=$$(".pcb:checked").map(c=>c.dataset.id);const k=People.merge(ids);
+  if(k){renderPeople();$("#teachMsg").textContent=`Merged ${ids.length} into ${People.label(k)}.`}
+});
+$("#teachForm").addEventListener("submit",async e=>{
+  e.preventDefault();const msg=$("#teachMsg"),name=$("#teachName").value.replace(/[\\/:*?"<>|]/g,"").trim();
+  const paths=await api.pickPhotos({title:name?`Choose photos of ${name}`:"Choose photos of one person"});
+  if(!paths.length)return;
+  const btn=$("#teachBtn");btn.disabled=true;msg.textContent="Starting the face models…";
+  try{
+    const r=await Analyzer.People.learn(name,paths,pr=>{msg.textContent=pr.phase==="model"?pr.text:`Learning faces… ${pr.done} / ${pr.total}`});
+    msg.textContent=r.merged?`That’s ${People.label(r.person)}, already known. Added ${r.used} more photos to their profile.`:
+      `Added ${People.label(r.person)} from ${r.used} photo${r.used===1?"":"s"}${r.dropped?`. ${r.dropped} didn’t show a clear matching face`:""}.`;
+    $("#teachName").value="";renderPeople();
+  }catch(err){msg.textContent=(err&&err.userMessage)||("Couldn’t learn that face: "+(err&&err.message||err))}
+  finally{btn.disabled=false}
+});
+async function openPeople(){await People.load();renderPeople();$("#teachMsg").textContent="";dlg.showModal()}
+$("#peopleBtn").addEventListener("click",openPeople);
+$("#peopleDone").addEventListener("click",()=>dlg.close());$("#peopleClose").addEventListener("click",()=>dlg.close());
+dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close()});
+dlg.addEventListener("close",()=>{$("#peopleBtn").focus({preventScroll:true})});
 
 /* ---------- boot ---------- */
 (async()=>{

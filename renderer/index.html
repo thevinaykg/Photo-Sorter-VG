@@ -292,6 +292,21 @@ button.src{width:100%;text-align:left;color:inherit}
 #toast .btn{min-height:40px;color:var(--accent);padding:0 14px}
 .mocknote{position:fixed;right:24px;bottom:18px;text-align:right;z-index:20;font-size:12px;color:var(--text-3);max-width:300px;pointer-events:none}
 
+dialog.glass{border:0;color:inherit;padding:26px 28px;width:min(580px,92vw);max-height:86dvh;overflow:auto;margin:auto;opacity:0;transform:translateY(14px) scale(.97);
+  transition:opacity .25s,transform .5s var(--spring),overlay .5s allow-discrete,display .5s allow-discrete}
+dialog.glass[open]{opacity:1;transform:none}
+@starting-style{dialog.glass[open]{opacity:0;transform:translateY(14px) scale(.97)}}
+dialog.glass::backdrop{background:rgba(5,6,8,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.prow{display:flex;align-items:center;gap:10px;min-height:60px;border-bottom:1px solid var(--hair)}
+.pcb{width:22px;height:22px;accent-color:#ff9d5c;flex:none;margin:0 4px}
+.pthumb{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;overflow:hidden;background:rgba(255,255,255,.12);font-weight:650}
+.pthumb img{width:100%;height:100%;object-fit:cover}
+.pname{flex:1;min-width:0;height:44px;padding:0 12px;border-radius:12px;background:rgba(255,255,255,.07);border:0;font-weight:560}
+.pname:focus{background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.pcount{flex:none;font-size:12.5px;color:var(--text-3)}
+.teach{display:flex;gap:8px;margin-top:16px}
+.teach input{flex:1;min-width:0;height:46px;padding:0 14px;border-radius:14px;background:rgba(255,255,255,.08);border:0}
+.teach input:focus{box-shadow:inset 0 0 0 1.5px var(--accent)}
 @media (max-width:900px){
   .step{padding:12px 16px 32px}
   .panel-wrap{align-items:flex-start;padding-top:230px}
@@ -337,6 +352,8 @@ button.src{width:100%;text-align:left;color:inherit}
     <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="8" fill="#ff9d5c"/><g fill="#1d0f06"><rect x="8" y="9" width="7" height="7" rx="2"/><rect x="17" y="9" width="7" height="7" rx="2" opacity=".55"/><rect x="8" y="18" width="16" height="5" rx="2" opacity=".8"/></g></svg>
     Photo Sorter
   </div>
+  <div style="display:flex;align-items:center;gap:10px">
+  <button class="btn ghost" id="peopleBtn" type="button" style="min-height:44px"><svg class="i" aria-hidden="true"><use href="#i-person"/></svg>People</button>
   <nav aria-label="Progress">
     <ol id="steps" class="glass thin" style="border-radius:999px">
       <span id="pill" aria-hidden="true"></span>
@@ -346,6 +363,7 @@ button.src{width:100%;text-align:left;color:inherit}
       <li><b>4</b><span>Sort</span></li>
     </ol>
   </nav>
+  </div>
 </header>
 
 <!-- The sphere is decorative. It can be paused, and every action it previews is also available as plain controls. -->
@@ -494,6 +512,17 @@ button.src{width:100%;text-align:left;color:inherit}
   </section>
 </main>
 
+<dialog id="peopleDlg" class="glass" aria-labelledby="peopleTitle">
+  <div style="display:flex;align-items:center;justify-content:space-between"><h2 id="peopleTitle" style="font-size:24px">People</h2><button class="icon-btn" id="peopleClose" type="button" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  <p class="hint" style="margin:6px 0 14px">Faces this app has learned. Give someone a name once and every later sort by person uses it. Everything stays on this computer.</p>
+  <ul id="peopleList" style="list-style:none;padding:0"></ul>
+  <p id="peopleEmpty" class="hint">Nobody yet. Sort a folder by Person, or teach a face below.</p>
+  <form id="teachForm" class="teach"><label class="vh" for="teachName">Name</label><input id="teachName" type="text" maxlength="40" placeholder="Name, for example Maya" autocomplete="off">
+    <button class="btn ghost" id="teachBtn" type="submit">Choose photos…</button></form>
+  <p class="hint" style="margin-top:6px">Pick 3 to 10 photos where one person is the main face. It will recognise them in every later sort.</p>
+  <p id="teachMsg" class="hint" role="status" style="min-height:20px;color:var(--text-2)"></p>
+  <div class="actions"><button class="btn ghost" id="mergeBtn" type="button" disabled>Merge selected</button><button class="btn primary" id="peopleDone" type="button">Done</button></div>
+</dialog>
 <div id="fly" aria-hidden="true"></div>
 <div id="toast" class="glass" role="status" aria-live="polite"><span id="toastMsg"></span><button class="btn" id="toastAct" type="button">Undo</button></div>
 <div class="vh" id="live" role="status" aria-live="polite" aria-atomic="true"></div>
